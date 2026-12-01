@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نموذج أولي: التحقق من الإمضاء</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9edf2;--phone:#fbfcfd;--ink:#14213d;--muted:#5d6b82;--line:#cfd7e3;--ok:#1b8a5a;--bad:#c23b3b;--accent:#2347c5;--soft:#eef2f8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e131c;--phone:#171e2b;--ink:#e8edf6;--muted:#93a1b8;--line:#2c3649;--ok:#4cc58d;--bad:#ef7a7a;--accent:#7f9bff;--soft:#1f2838}}
+:root[data-theme="dark"]{--bg:#0e131c;--phone:#171e2b;--ink:#e8edf6;--muted:#93a1b8;--line:#2c3649;--ok:#4cc58d;--bad:#ef7a7a;--accent:#7f9bff;--soft:#1f2838}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Cairo',system-ui,sans-serif;line-height:1.6;display:flex;justify-content:center;padding:20px 12px}
+.wrap{width:100%;max-width:400px}
+.phone{background:var(--phone);border:1px solid var(--line);border-radius:36px;padding:22px 18px 20px}
+h1{font-size:1.25rem;margin:0 0 2px;font-weight:800}
+.sub{color:var(--muted);font-size:.85rem;margin:0 0 14px}
+.slots{display:flex;gap:8px;margin-bottom:12px}
+.slot{flex:1;height:58px;border:1.5px dashed var(--line);border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:.75rem;color:var(--muted);overflow:hidden}
+.slot img{width:100%;height:100%;object-fit:contain;background:#fff}
+.slot.done{border-style:solid;border-color:var(--ok)}
+.pad{position:relative;border:1.5px solid var(--line);border-radius:12px;background:#fff;touch-action:none}
+canvas{display:block;width:100%;height:170px;border-radius:12px;touch-action:none}
+.hint{position:absolute;inset:auto 0 8px 0;text-align:center;font-size:.72rem;color:#8a96a8;pointer-events:none}
+.row{display:flex;gap:8px;margin-top:10px}
+button{font:inherit;font-weight:600;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:10px 12px;cursor:pointer;flex:1}
+.cam{flex:1;text-align:center;font-weight:600;border-radius:12px;border:1px solid var(--line);background:var(--soft);padding:10px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.result{margin-top:14px;border-radius:14px;padding:14px;border:1.5px solid var(--line);display:none}
+.result.ok{border-color:var(--ok)}.result.bad{border-color:var(--bad)}
+.big{font-size:2.4rem;font-weight:800;line-height:1.1}
+.ok .big,.ok .verdict{color:var(--ok)}.bad .big,.bad .verdict{color:var(--bad)}
+.verdict{font-weight:800;font-size:1.05rem}
+.bars{margin-top:10px;display:grid;gap:6px;font-size:.8rem;color:var(--muted)}
+.bar{display:flex;align-items:center;gap:8px}
+.bar i{flex:1;height:8px;border-radius:4px;background:var(--soft);position:relative;overflow:hidden}
+.bar i b{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:4px}
+.thr{margin-top:12px;font-size:.8rem;color:var(--muted)}
+.thr input{width:100%;accent-color:var(--accent)}
+.note{margin-top:16px;font-size:.78rem;color:var(--muted);background:var(--soft);border-radius:12px;padding:10px 12px}
+.plan{margin-top:14px;font-size:.85rem}
+.plan h2{font-size:1rem;margin:0 0 6px}
+.plan ul{margin:0;padding-inline-start:18px;color:var(--muted)}
+.plan li{margin-bottom:4px}
+</style>
+<link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script></head>
+<body>
+<div class="wrap">
+<div class="phone">
+  <h1 id="title">سجّل إمضاءك</h1>
+  <p class="sub" id="sub">ارسم إمضاءك 3 مرات (٠ من ٣)</p>
+  <div class="slots" id="slots"><div class="slot">١</div><div class="slot">٢</div><div class="slot">٣</div></div>
+  <div class="pad"><canvas id="cv"></canvas><div class="hint">صوّر الإمضاء على ورقة بيضا (أو ارسمها)</div></div>
+  <div class="row">
+    <label class="cam">📷 صوّر<input type="file" id="photo" accept="image/*" capture="environment" hidden></label><button id="clear">امسح</button>
+    <button id="go" class="primary">احفظ الإمضاء</button>
+  </div>
+  <div class="result" id="res">
+    <div class="verdict" id="verdict"></div>
+    <div class="big" id="score"></div>
+    <div class="bars" id="bars"></div>
+    <div class="thr">حد القبول: <b id="thrv">60</b>%<input type="range" id="thr" min="30" max="90" value="60"></div>
+  </div>
+  <div class="row" style="margin-top:14px"><button id="reset">ابدأ من الأول</button></div>
+  <div class="note"><span id="mstat">بيحمّل الموديل...</span></div>
+</div>
+
+<div class="plan">
+  <h2>الخطة للموديل الحقيقي</h2>
+  <ul>
+    <li>الـ backbone (ResNet50 أو VGG16) مجمّد، وبيطلّع embedding لكل إمضاء.</li>
+    <li>الـ Siamese بيقارن embedding الإمضاء الجديد بالـ 3 إمضاءات المسجّلة، والنسبة تطلع من المسافة بينهم.</li>
+    <li>الـ augmentation: دوران خفيف وتغيير سطوع. من غير قلب أفقي لو الإمضاء عربي.</li>
+    <li>التقييم لازم يكون على أشخاص مش شافهم الموديل في التدريب (signer-disjoint).</li>
+    <li>للموبايل: Keras ← TFLite ← Core ML، وتطبيق iPhone يعمل التقاط ومعالجة الصورة.</li>
+  </ul>
+</div>
+</div>
+
+<script>
+(function(){
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+var refs=[],mode='enroll',drawing=false,dirty=false;
+function size(){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0);clearPad()}
+function clearPad(){ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.strokeStyle='#14213d';ctx.lineWidth=2.6;ctx.lineCap='round';ctx.lineJoin='round';dirty=false}
+function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',function(e){drawing=true;dirty=true;cv.setPointerCapture(e.pointerId);var p=pos(e);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+.1,p[1]+.1);ctx.stroke()});
+cv.addEventListener('pointermove',function(e){if(!drawing)return;var p=pos(e);ctx.lineTo(p[0],p[1]);ctx.stroke()});
+['pointerup','pointercancel'].forEach(function(n){cv.addEventListener(n,function(){drawing=false})});
+// feature: crop to ink bounding box, pad to square, 32x32, blur, mean-centre
+function feat(){
+  var w=cv.width,h=cv.height,d=ctx.getImageData(0,0,w,h).data,x0=w,y0=h,x1=0,y1=0,n=0;
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++){if(d[(y*w+x)*4]<128){n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(n<30)return null;
+  var bw=x1-x0+1,bh=y1-y0+1,s=Math.max(bw,bh),o=document.createElement('canvas');o.width=o.height=32;
+  var c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,32,32);
+  var k=28/s;c.imageSmoothingQuality='high';c.drawImage(cv,x0,y0,bw,bh,(32-bw*k)/2,(32-bh*k)/2,bw*k,bh*k);
+  var px=c.getImageData(0,0,32,32).data,a=new Float32Array(1024);
+  for(var i=0;i<1024;i++)a[i]=1-px[i*4]/255;
+  var b=new Float32Array(1024);
+  for(var y2=0;y2<32;y2++)for(var x2=0;x2<32;x2++){var t=0,m=0;for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){var yy=y2+dy,xx=x2+dx;if(yy>=0&&yy<32&&xx>=0&&xx<32){t+=a[yy*32+xx];m++}}b[y2*32+x2]=t/m}
+  return b;
+}
+function sim(a,b){var ma=0,mb=0,i;for(i=0;i<1024;i++){ma+=a[i];mb+=b[i]}ma/=1024;mb/=1024;var n=0,da=0,db=0;for(i=0;i<1024;i++){var u=a[i]-ma,v=b[i]-mb;n+=u*v;da+=u*u;db+=v*v}return Math.max(0,n/Math.sqrt(da*db+1e-9))*100}
+function $(i){return document.getElementById(i)}
+function setUI(){
+  var enr=mode==='enroll';
+  $('title').textContent=enr?'سجّل إمضاءك':'جرّب إمضاء للتحقق';
+  $('sub').textContent=enr?'صوّر إمضاءك 3 مرات ('+refs.length+' من 3)':'ارسم الإمضاء المطلوب فحصه';
+  $('go').textContent=enr?'احفظ الإمضاء':'تحقق';
+  var s=$('slots').children;for(var i=0;i<3;i++){if(refs[i]){s[i].className='slot done';s[i].innerHTML='<img alt="" src="'+refs[i].img+'">'}else{s[i].className='slot';s[i].textContent=['١','٢','٣'][i]}}
+  $('res').style.display='none';
+}
+function show(){
+  var f=feat();if(!f)return;
+  var qe=emb(),sc=refs.map(function(r){return qe&&r.e?simE(qe,r.e):sim(f,r.f)}),avg=sc.reduce(function(a,b){return a+b},0)/sc.length;
+  var t=+$('thr').value,ok=avg>=t,r=$('res');
+  r.style.display='block';r.className='result '+(ok?'ok':'bad');
+  $('verdict').textContent=ok?'الإمضاء أصلية':'الإمضاء مزوّرة على الأغلب';
+  $('score').textContent=Math.round(avg)+'% تطابق';
+  $('bars').innerHTML=sc.map(function(v,i){return '<div class="bar"><span>الأصل '+['١','٢','٣'][i]+'</span><i><b style="width:'+v+'%"></b></i><span>'+Math.round(v)+'%</span></div>'}).join('');
+  r._avg=avg;
+}
+var M=null,T=0.6;
+function noModel(){$('mstat').textContent='الموديل مش موجود، شغّال بالمقياس المبدئي'}
+function loadModel(){
+  if(!window.tf)return noModel();
+  Promise.all([tf.loadGraphModel('web_model/model.json'),fetch('web_model/config.json').then(function(r){return r.json()})]).then(function(a){
+    M=a[0];T=a[1].threshold;$('thr').value=50;$('thrv').textContent=50;$('mstat').textContent='الموديل شغّال أوفلاين ✓'}).catch(noModel);
+}
+function emb(){
+  if(!M)return null;
+  var w=cv.width,h=cv.height,d=ctx.getImageData(0,0,w,h).data,x0=w,y0=h,x1=0,y1=0,n=0,x,y;
+  for(y=0;y<h;y++)for(x=0;x<w;x++){if(d[(y*w+x)*4]<128){n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(n<30)return null;
+  var bw=x1-x0+1,bh=y1-y0+1,sz=Math.max(bw,bh),k=224/sz,o=document.createElement('canvas');o.width=o.height=224;
+  var c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,224,224);c.imageSmoothingQuality='high';
+  c.drawImage(cv,x0,y0,bw,bh,(224-bw*k)/2,(224-bh*k)/2,bw*k,bh*k);
+  return tf.tidy(function(){var e=M.predict(tf.browser.fromPixels(o).toFloat().expandDims(0));return e.div(e.norm()).dataSync()});
+}
+function simE(a,b){var s=0,i;for(i=0;i<a.length;i++){var u=a[i]-b[i];s+=u*u}return Math.max(0,1-Math.sqrt(s)/(2*T))*100}
+$('go').onclick=function(){
+  if(!dirty)return;
+  if(mode==='enroll'){var f=feat();if(!f)return;refs.push({f:f,e:emb(),img:cv.toDataURL('image/png')});clearPad();if(refs.length===3)mode='verify';setUI()}
+  else show();
+};
+$('clear').onclick=function(){clearPad();$('res').style.display='none'};
+$('reset').onclick=function(){refs=[];mode='enroll';clearPad();setUI()};
+$('thr').oninput=function(){$('thrv').textContent=this.value;var r=$('res');if(r.style.display==='block'){var ok=r._avg>=+this.value;r.className='result '+(ok?'ok':'bad');$('verdict').textContent=ok?'الإمضاء أصلية':'الإمضاء مزوّرة على الأغلب'}};
+$('photo').onchange=function(){var f=this.files[0];if(!f)return;var im=new Image();im.onload=function(){
+var W=cv.width,H=cv.height,o=document.createElement('canvas');o.width=W;o.height=H;var c=o.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,H);
+var k=Math.min(W/im.width,H/im.height),w=im.width*k,h=im.height*k;c.drawImage(im,(W-w)/2,(H-h)/2,w,h);
+var img=c.getImageData(0,0,W,H),d=img.data,g=new Float32Array(W*H),I=new Float64Array((W+1)*(H+1)),x,y;
+for(y=0;y<H;y++){var rs=0;for(x=0;x<W;x++){var i=y*W+x;g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];rs+=g[i];I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+rs}}
+var r=Math.max(8,W>>4);
+for(y=0;y<H;y++)for(x=0;x<W;x++){var x0=Math.max(0,x-r),x1=Math.min(W,x+r+1),y0=Math.max(0,y-r),y1=Math.min(H,y+r+1);var s=I[y1*(W+1)+x1]-I[y0*(W+1)+x1]-I[y1*(W+1)+x0]+I[y0*(W+1)+x0],m=s/((x1-x0)*(y1-y0)),v=g[y*W+x]<m*.8?0:255,j=(y*W+x)*4;d[j]=d[j+1]=d[j+2]=v;d[j+3]=255}
+ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.putImageData(img,0,0);ctx.restore();dirty=true;$('res').style.display='none'};
+im.src=URL.createObjectURL(f);this.value=''};
+window.addEventListener('resize',function(){if(!dirty)size()});
+size();setUI();loadModel();if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+})();
+</script>
+</body>
+</html>
